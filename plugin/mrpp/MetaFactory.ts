@@ -8,6 +8,7 @@ import { KTX2Loader } from '../../three.js/examples/jsm/loaders/KTX2Loader.js';
 import { Factory } from './Factory.js';
 
 import { createTextMesh } from '../utils/TextUtils.js';
+import { resolveSceneAssetUrl } from '../utils/SceneAssetUrl.js';
 import { markImportedAnimations } from '../webmcp/ImportedAnimationMetadata.js';
 import { createMeshFromUrl, getResourceLayout } from '../utils/WebpUtils.js';
 import type { MrppEditor, MrppObject3D } from '../types/mrpp.js';
@@ -197,7 +198,7 @@ class MetaFactory extends Factory {
 
 	async loadVoxel(url: string): Promise<THREE.Mesh> {
 
-		url = convertToHttps(url)!;
+		url = resolveSceneAssetUrl(convertToHttps(url));
 		return new Promise((resolve, reject) => {
 
 			const loader = new VOXLoader();
@@ -251,7 +252,7 @@ class MetaFactory extends Factory {
 
 	async loadPolygen(url: string, alpha: number = 1): Promise<THREE.Group | null> {
 
-		url = convertToHttps(url)!;
+		url = resolveSceneAssetUrl(convertToHttps(url));
 		const self = this;
 		return new Promise((resolve, _reject) => {
 
@@ -351,9 +352,9 @@ class MetaFactory extends Factory {
 	}
 
 	async getPlane(url: string, width: number, height: number, config: Record<string, any> = {}): Promise<THREE.Mesh> {
-		const httpsUrl = convertToHttps(url)!;
+		const assetUrl = resolveSceneAssetUrl(convertToHttps(url));
 
-		return createMeshFromUrl(httpsUrl, { width, height }, {
+		return createMeshFromUrl(assetUrl, { width, height }, {
 			name: 'Plane',
 			transparent: false,
 			...config

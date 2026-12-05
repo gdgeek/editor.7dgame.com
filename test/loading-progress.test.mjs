@@ -5,12 +5,56 @@ import { EditorLoadProgress } from "../plugin-dist/mrpp/EditorLoadProgress.js";
 import { MetaFactory } from "../plugin-dist/mrpp/MetaFactory.js";
 import { MetaLoader } from "../plugin-dist/mrpp/MetaLoader.js";
 import { VerseLoader } from "../plugin-dist/mrpp/VerseLoader.js";
+import { resolveSceneAssetUrl } from "../plugin-dist/utils/SceneAssetUrl.js";
+import { GLTFLoader } from "../three.js/examples/jsm/loaders/GLTFLoader.js";
 const deferred = () => {
   let resolve;
   const promise = new Promise((r) => (resolve = r));
   return { promise, resolve };
 };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test("scene editor loads public COS models through EdgeOne and keeps signed URLs", async (t) => {
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { protocol: "https:" } },
+  });
+  t.after(() => {
+    if (windowDescriptor) {
+      Object.defineProperty(globalThis, "window", windowDescriptor);
+    } else {
+      delete globalThis.window;
+    }
+  });
+  const load = t.mock.method(GLTFLoader.prototype, "load", (_url, onLoad) => {
+    onLoad({ scene: new THREE.Group(), animations: [] });
+  });
+  const factory = new MetaFactory({});
+  factory.ktx2Loader = {};
+  const host = "7dgame-public-1251022382.cos.ap-nanjing.myqcloud.com";
+  const path = "/polygen/a%20b.glb?v=%2f&v=2";
+  const signed = `https://${host}/polygen/a.glb?x-cos-security-token=example`;
+  const otherBucket =
+    "https://other-1251022382.cos.ap-nanjing.myqcloud.com/a.glb";
+
+  for (const url of [`http://${host}${path}`, signed, otherBucket]) {
+    assert.ok(await factory.loadPolygen(url));
+  }
+
+  assert.deepEqual(load.mock.calls.map(({ arguments: [url] }) => url), [
+    `https://data.7dgame.com${path}`,
+    signed,
+    otherBucket,
+  ]);
+});
+
+test("video snapshot processing uses the original COS endpoint", () => {
+  const url =
+    "https://7dgame-public-1251022382.cos.ap-nanjing.myqcloud.com/video/a.mp4?ci-process=snapshot&time=0&format=jpg";
+  assert.equal(resolveSceneAssetUrl(url), url);
+});
+
 test("parallel tasks report real completions and an outstanding item, including errors", async () => {
   const progress = new EditorLoadProgress(2),
     a = deferred(),
