@@ -1,5 +1,6 @@
 import { buildMediaUvPanel } from '../../../plugin-dist/mrpp/MediaUv.js';
 import * as THREE from 'three';
+import { resolveSceneAssetUrl } from '../../../plugin-dist/utils/SceneAssetUrl.js';
 
 import { UIPanel, UIDiv, UIRow, UIInput, UIButton, UIColor, UICheckbox, UIText, UINumber, UISelect } from './libs/ui.js';
 import { UIBoolean } from './libs/ui.three.js';
@@ -714,7 +715,7 @@ function SidebarObject( editor ) {
 		if ( ! object ) return null;
 
 		const mediaType = getMediaObjectType( object );
-		const mediaUrl = getMediaObjectUrl( object, editor );
+		const mediaUrl = resolveSceneAssetUrl( getMediaObjectUrl( object, editor ) );
 		if ( ! mediaType || ! mediaUrl ) return null;
 
 		let player = mediaPreviewPlayers.get( object.uuid );
