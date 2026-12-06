@@ -3,6 +3,7 @@ import { GLTFLoader } from '../../three.js/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from '../../three.js/examples/jsm/loaders/DRACOLoader.js';
 import { KTX2Loader } from '../../three.js/examples/jsm/loaders/KTX2Loader.js';
 import type { MrppEditor } from '../types/mrpp.js';
+import { resolveSceneAssetUrl } from '../utils/SceneAssetUrl.js';
 
 export interface SpaceReferenceFile {
 	id?: number;
@@ -142,7 +143,7 @@ export class SpaceReference {
 
 		try {
 
-			const object = await this.loadModel( matchCurrentProtocol( modelUrl ) );
+			const object = await this.loadModel( resolveSceneAssetUrl( matchCurrentProtocol( modelUrl ) ) );
 			object.name = `Space: ${ space.name || space.id || '' }`.trim();
 			object.visible = this.visible;
 			object.userData = buildSpaceReferenceUserData( object.userData );
