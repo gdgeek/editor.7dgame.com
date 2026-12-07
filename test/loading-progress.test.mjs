@@ -14,7 +14,7 @@ const deferred = () => {
 };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-test("scene editor loads public COS models through EdgeOne and keeps signed URLs", async (t) => {
+test("scene editor uses original COS URLs by default", async (t) => {
   const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", {
     configurable: true,
@@ -43,16 +43,22 @@ test("scene editor loads public COS models through EdgeOne and keeps signed URLs
   }
 
   assert.deepEqual(load.mock.calls.map(({ arguments: [url] }) => url), [
-    `https://data.7dgame.com${path}`,
+    `https://${host}${path}`,
     signed,
     otherBucket,
   ]);
 });
 
-test("video snapshot processing uses the original COS endpoint", () => {
-  const url =
-    "https://7dgame-public-1251022382.cos.ap-nanjing.myqcloud.com/video/a.mp4?ci-process=snapshot&time=0&format=jpg";
-  assert.equal(resolveSceneAssetUrl(url), url);
+test("enabled EdgeOne rewrites only eligible public COS URLs", () => {
+  const origin = "https://7dgame-public-1251022382.cos.ap-nanjing.myqcloud.com";
+  const publicPath = "/polygen/a%20b.glb?v=%2f&v=2";
+  assert.equal(resolveSceneAssetUrl(origin + publicPath, true), "https://data.7dgame.com" + publicPath);
+  const originOnly = [
+    origin + "/polygen/a.glb?x-cos-security-token=example",
+    origin + "/video/a.mp4?ci-process=snapshot&time=0&format=jpg",
+    "https://other-1251022382.cos.ap-nanjing.myqcloud.com/a.glb",
+  ];
+  for (const url of originOnly) assert.equal(resolveSceneAssetUrl(url, true), url);
 });
 
 test("parallel tasks report real completions and an outstanding item, including errors", async () => {

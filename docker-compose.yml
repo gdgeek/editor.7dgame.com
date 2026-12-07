@@ -1,0 +1,7 @@
+services:
+  editor:
+    image: "${EDITOR_IMAGE:-hkccr.ccs.tencentyun.com/gdgeek/editor:latest}"
+    environment:
+      SCENE_ASSET_CDN_ENABLED: "${SCENE_ASSET_CDN_ENABLED:-false}"
+    ports:
+      - "${EDITOR_PORT:-3002}:80"

@@ -1,3 +1,5 @@
+import { sceneAssetCdnEnabled } from './SceneAssetRuntimeConfig.js';
+
 const PUBLIC_COS_OBJECT_ORIGIN =
 	/^(?:https?:)?\/\/7dgame-public-1251022382\.cos\.ap-nanjing\.myqcloud\.com(?=\/)/i;
 const SCENE_ASSET_CDN_ORIGIN = 'https://data.7dgame.com';
@@ -6,9 +8,9 @@ const COS_ORIGIN_QUERY_KEYS = new Set( [
 	'ci-process'
 ] );
 
-export function resolveSceneAssetUrl( url: string ): string {
+export function resolveSceneAssetUrl( url: string, enabled = sceneAssetCdnEnabled ): string {
 
-	if ( typeof url !== 'string' || ! PUBLIC_COS_OBJECT_ORIGIN.test( url ) ) return url;
+	if ( ! enabled || typeof url !== 'string' || ! PUBLIC_COS_OBJECT_ORIGIN.test( url ) ) return url;
 
 	const { searchParams } = new URL( url, SCENE_ASSET_CDN_ORIGIN );
 	for ( const key of searchParams.keys() ) {
