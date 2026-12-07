@@ -235,7 +235,20 @@ docker pull hkccr.ccs.tencentyun.com/<命名空间>/<镜像名>:publish
 docker pull hkccr.ccs.tencentyun.com/<命名空间>/<镜像名>:latest
 ```
 
-## 8. 适配新项目
+## 8. Three.js 素材加速开关
+
+在现有编辑器服务的 Docker Compose 配置中加入：
+
+```yaml
+environment:
+  SCENE_ASSET_CDN_ENABLED: "${SCENE_ASSET_CDN_ENABLED:-false}"
+```
+
+默认 `false`，沿用素材原地址。设为 `true` 时，符合条件的公开 COS 素材改走 `data.7dgame.com`。签名链接和 COS 截图请求保留原地址。
+
+使用支持此开关的编辑器镜像。修改 Compose 环境变量后，重新创建编辑器容器并刷新已打开的编辑器页面。
+
+## 9. 适配新项目
 
 1. 复制 `.github/workflows/` 目录、`Dockerfile`、`.dockerignore` 到新项目
 2. 修改 `build.yml` 中的 `TENCENT_IMAGE_NAME` 为新项目的镜像名

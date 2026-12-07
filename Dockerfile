@@ -9,6 +9,8 @@ ARG BUILD_TIME="unknown"
 
 # 将项目文件复制到容器的Nginx目录中
 COPY . /usr/share/nginx/html
+COPY docker/default.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=755 docker/35-scene-asset-config.sh /docker-entrypoint.d/35-scene-asset-config.sh
 
 # 注入打包时间
 RUN sed -i "s/__BUILD_TIME__/${BUILD_TIME}/g" /usr/share/nginx/html/index.html
@@ -18,6 +20,7 @@ RUN rm -rf /usr/share/nginx/html/.git \
     /usr/share/nginx/html/.github \
     /usr/share/nginx/html/.gitignore \
     /usr/share/nginx/html/Dockerfile \
+    /usr/share/nginx/html/docker \
     /usr/share/nginx/html/docker-compose.yml \
     /usr/share/nginx/html/server.js \
     /usr/share/nginx/html/*.md
