@@ -2,6 +2,7 @@ import { AddObjectCommand } from '../../three.js/editor/js/commands/AddObjectCom
 import { MoveObjectCommand } from '../../three.js/editor/js/commands/MoveObjectCommand.js';
 import { WebMcpBatchCommand } from '../commands/WebMcpBatchCommand.js';
 import { Builder } from '../mrpp/Builder.js';
+import { ResourceInitializationError, prepareResourceForPlacement } from '../mrpp/ResourceInitialization.js';
 import type { MrppEditor } from '../types/mrpp.js';
 import { executeAtomicCommand } from '../webmcp/AtomicCommands.js';
 import { mergeAuthoringProperties } from '../webmcp/AuthoringProperties.js';
@@ -69,7 +70,7 @@ const resourceValue = ( value: unknown ): JsonRecord => {
 	if ( typeof value.type !== 'string' || ! RESOURCE_TYPES.has( value.type.toLowerCase() ) ) throw new TypeError( 'resource.type 不受支持' );
 	stringValue( value.name, 'resource.name', 500 );
 	if ( ! isRecord( value.file ) || typeof value.file.url !== 'string' || ! value.file.url.trim() ) throw new TypeError( 'resource.file.url 不能为空' );
-	return { ...JSON.parse( JSON.stringify( value ) ), id, type: value.type.toLowerCase() };
+	return prepareResourceForPlacement( { ...JSON.parse( JSON.stringify( value ) ), id, type: value.type.toLowerCase() } );
 };
 
 const parseItems = ( value: unknown ): CreationItem[] => {
@@ -159,7 +160,7 @@ const recovery = ( status: string, context: Context ) => ( {
 } );
 const errorResult = ( error: unknown, context: Context, operationId?: string, status = 'not_applied' ): JsonRecord => ( {
 	ok: false, operationId,
-	code: error instanceof CreationError ? error.code : error instanceof TypeError || error instanceof RangeError ? 'INVALID_REQUEST' : error instanceof Error && error.message.includes( '超时' ) ? 'LOAD_TIMEOUT' : 'BATCH_FAILED',
+	code: error instanceof CreationError ? error.code : error instanceof ResourceInitializationError ? 'RESOURCE_NOT_INITIALIZED' : error instanceof TypeError || error instanceof RangeError ? 'INVALID_REQUEST' : error instanceof Error && error.message.includes( '超时' ) ? 'LOAD_TIMEOUT' : 'BATCH_FAILED',
 	error: error instanceof Error ? error.message : String( error ),
 	status, atomic: status !== 'unknown', recovery: recovery( status, context )
 } );

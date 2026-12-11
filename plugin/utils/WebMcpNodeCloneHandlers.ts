@@ -3,6 +3,7 @@ import { addObjectAtomically } from '../webmcp/AtomicCommands.js';
 import * as THREE from 'three';
 import * as SkeletonUtils from '../../three.js/examples/jsm/utils/SkeletonUtils.js';
 import { AddObjectCommand } from '../../three.js/editor/js/commands/AddObjectCommand.js';
+import { ResourceInitializationError, assertCopiedResourcesInitialized } from '../mrpp/ResourceInitialization.js';
 import type { MrppEditor } from '../types/mrpp.js';
 
 type JsonRecord = Record<string, unknown>;
@@ -306,7 +307,7 @@ const assertEditable = ( editor: MrppEditor ) => {
 
 const errorResult = ( error: unknown ) => ( {
 	ok: false,
-	code: error instanceof RangeError ? 'INVALID_RANGE' : 'INVALID_REQUEST',
+	code: error instanceof ResourceInitializationError ? 'RESOURCE_NOT_INITIALIZED' : error instanceof RangeError ? 'INVALID_RANGE' : 'INVALID_REQUEST',
 	error: error instanceof Error ? error.message : String( error )
 } );
 
@@ -317,6 +318,7 @@ export const createWebMcpNodeCloneRequestHandlers = ( editor: MrppEditor ) => ( 
 
 			assertEditable( editor );
 			const object = getNode( editor, parseNodeId( payload.nodeId ) );
+			assertCopiedResourcesInitialized( editor, [ object ] );
 			const snapshot = readCloneSnapshot( editor, object );
 			const proposedName = getUniqueCloneName( object, payload.name );
 			editor.select( object );
@@ -342,6 +344,7 @@ export const createWebMcpNodeCloneRequestHandlers = ( editor: MrppEditor ) => ( 
 
 			assertEditable( editor );
 			const source = getNode( editor, parseNodeId( payload.nodeId ) );
+			assertCopiedResourcesInitialized( editor, [ source ] );
 			const expected = parseCloneSnapshot( payload.expected );
 			const current = readCloneSnapshot( editor, source );
 			if ( ! snapshotsEqual( current, expected ) ) {

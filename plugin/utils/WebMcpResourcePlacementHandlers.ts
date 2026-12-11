@@ -3,6 +3,7 @@ import { awaitEditorLoad, captureEditorState, withPlacement } from '../webmcp/Ed
 import { getEntityWebMcpState, getEntityMutationReceipt } from '../webmcp/EntityReadHandlers.js';
 import { addObjectAtomically } from '../webmcp/AtomicCommands.js';
 import { Builder } from '../mrpp/Builder.js';
+import { ResourceInitializationError, prepareResourceForPlacement } from '../mrpp/ResourceInitialization.js';
 import { WebMcpMetaFactory } from '../webmcp/WebMcpMetaFactory.js';
 import type { MrppEditor } from '../types/mrpp.js';
 
@@ -44,7 +45,7 @@ const parseResource = ( value: unknown ): JsonRecord => {
 		throw new TypeError( 'resource.file.url 不能为空' );
 
 	}
-	return value;
+	return prepareResourceForPlacement( value );
 
 };
 
@@ -61,7 +62,7 @@ const assertEditable = ( editor: MrppEditor ) => {
 
 const errorResult = ( error: unknown ) => ( {
 	ok: false,
-	code: 'INVALID_REQUEST',
+	code: error instanceof ResourceInitializationError ? 'RESOURCE_NOT_INITIALIZED' : 'INVALID_REQUEST',
 	error: error instanceof Error ? error.message : String( error )
 } );
 

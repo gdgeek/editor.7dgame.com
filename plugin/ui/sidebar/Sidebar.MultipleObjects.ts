@@ -19,6 +19,7 @@ import { MultiCmdsCommand } from '../../../three.js/editor/js/commands/MultiCmds
 import { AddObjectCommand } from '../../../three.js/editor/js/commands/AddObjectCommand.js';
 import { RemoveObjectCommand } from '../../../three.js/editor/js/commands/RemoveObjectCommand.js';
 import * as SkeletonUtils from '../../../three.js/examples/jsm/utils/SkeletonUtils.js';
+import { canDuplicateResources } from '../../mrpp/ResourceInitialization.js';
 
 function SidebarMultipleObjects(editor: any): { container: InstanceType<typeof UIPanel>; updateUI: (objects: any[]) => void } {
 	const strings = editor.strings;
@@ -605,6 +606,7 @@ function SidebarMultipleObjects(editor: any): { container: InstanceType<typeof U
 		.onClick(function () {
 			const selectedObjects = editor.getSelectedObjects();
 			if (selectedObjects.length === 0) return;
+			if (!canDuplicateResources(editor, selectedObjects.filter((object: THREE.Object3D | null) => object?.parent))) return;
 
 			const objectsToCopy = [...selectedObjects];
 			const clonedObjects: any[] = [];

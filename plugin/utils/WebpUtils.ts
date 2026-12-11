@@ -106,11 +106,11 @@ export function getResourceLayout(data: { parameters: { resource?: unknown; widt
 	const resource = resources.get(resId)!;
 
 	// 安全解析 info，并提供默认值
-	let info: { size?: { x?: number; y?: number } } = {};
+	let info: { size?: { x?: number; y?: number } } | null = null;
 	try { info = JSON.parse(resource.info || '{}'); } catch { /* ignore parse errors */ }
 
 	// 解构并处理默认值，防止除以0
-	const { x = 1, y = 1 } = info.size || {};
+	const { x = 1, y = 1 } = info?.size || {};
 	const safeX = x === 0 ? 1 : x;
 
 	// 计算物理宽高

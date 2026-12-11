@@ -3,6 +3,7 @@ import { awaitEditorLoad, captureEditorState, withPlacement } from './EditorCont
 import { addObjectAtomically } from './AtomicCommands.js';
 import { ensureMetaSignalRegistry } from '../mrpp/MetaSignalRegistry.js';
 import { Builder } from '../mrpp/Builder.js';
+import { prepareEntityResourceReferences } from '../mrpp/ResourceInitialization.js';
 import { WebMcpMetaFactory } from './WebMcpMetaFactory.js';
 import type { MrppEditor } from '../types/mrpp.js';
 import { createVerseSceneVersion, getSceneMutationReceipt } from './VerseSceneReadHandlers.js';
@@ -140,6 +141,7 @@ export const completeVerseSceneEntityPlacement = async (
 	const entityData = entity.data;
 	const entityChildren = isRecord( entityData ) ? entityData.children : null;
 	if ( ! isRecord( entityChildren ) || ! Array.isArray( entityChildren.entities ) ) throw new Error( '实体数据缺失或格式无效' );
+	prepareEntityResourceReferences( entityData, resources );
 	// readMeta intentionally tolerates failures for interactive loads. WebMCP requires all children.
 	for ( const child of entityChildren.entities ) {
 		if ( ! child ) throw new Error( '实体包含无效节点' );
