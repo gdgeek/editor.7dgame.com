@@ -3,6 +3,7 @@ import { UIRow, UIHorizontalRule } from '../../../three.js/editor/js/libs/ui.js'
 import { AddObjectCommand } from '../../../three.js/editor/js/commands/AddObjectCommand.js';
 import { MetaFactory } from '../../mrpp/MetaFactory.js';
 import { Builder } from '../../mrpp/Builder.js';
+import { ResourceInitializationError, notifyUninitializedResource, prepareEntityResourceReferences, preparePickedResource } from '../../mrpp/ResourceInitialization.js';
 import { ensureMetaSignalRegistry } from '../../mrpp/MetaSignalRegistry.js';
 import type { MrppEditor } from '../../types/mrpp.js';
 
@@ -95,7 +96,10 @@ function _injectMetaMode( editor: MrppEditor, options: any, factory: any, builde
 
 	};
 
-	const loadResource = async function ( data: any ) {
+	const loadResource = async function ( picked: any ) {
+
+		const data = preparePickedResource( editor, picked );
+		if ( ! data ) return;
 
 		// Save resource to local and global collections
 		resources.set( data.id.toString(), data );
@@ -338,11 +342,19 @@ function _injectVerseMode( editor: MrppEditor, options: any, factory: any, build
 
 			}
 
+			const placementResources = new Map( resources );
 			data.resources.forEach( (resource: any) => {
 
-				if ( resource && resource.id != null ) resources.set( resource.id.toString(), resource );
+				if ( resource && resource.id != null ) placementResources.set( resource.id.toString(), resource );
 
 			} );
+			try { prepareEntityResourceReferences( data.data, placementResources ); } catch ( error ) {
+
+				if ( ! ( error instanceof ResourceInitializationError ) ) throw error;
+				notifyUninitializedResource( editor, error );
+				return;
+
+			}
 
 			const node = factory.addModule( builder.module( data.id, title ) );
 
@@ -351,7 +363,7 @@ function _injectVerseMode( editor: MrppEditor, options: any, factory: any, build
 
 			if ( data && data.data ) {
 
-				await factory.readMeta( node, data.data, resources, editor );
+				await factory.readMeta( node, data.data, placementResources, editor );
 
 			}
 
@@ -362,6 +374,13 @@ function _injectVerseMode( editor: MrppEditor, options: any, factory: any, build
 				console.warn( `Cannot register signals for meta_id=${ String( data.id ) }: ${ signalRegistration.reason }` );
 				editor.showNotification( strings.getKey( 'menubar/add/metaLoadFailure' ), true );
 				return;
+
+			}
+			for ( const resource of data.resources ) {
+
+				if ( resource?.id == null ) continue;
+				const id = String( resource.id );
+				resources.set( id, placementResources.get( id ) );
 
 			}
 			editor.execute( new AddObjectCommand( editor, node ) );

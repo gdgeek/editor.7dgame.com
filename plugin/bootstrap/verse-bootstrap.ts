@@ -170,6 +170,8 @@ function initVerseEditor( editor: MrppEditor ): void {
 
 			const data = params.data;
 			editor.data.space = data.data?.space || null;
+			editor.data.resources = data.data?.resources ?? [];
+			editor.data.metas = data.data?.metas ?? [];
 			loader.load( data.data );
 
 			// 保存用户信息

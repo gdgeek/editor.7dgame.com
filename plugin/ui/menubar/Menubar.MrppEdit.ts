@@ -8,6 +8,7 @@ import { RemoveObjectCommand } from '../../../three.js/editor/js/commands/Remove
 import { MultiCmdsCommand } from '../../../three.js/editor/js/commands/MultiCmdsCommand.js';
 import { MetaFactory } from '../../mrpp/MetaFactory.js';
 import { Builder } from '../../mrpp/Builder.js';
+import { canDuplicateResources, preparePickedResource } from '../../mrpp/ResourceInitialization.js';
 
 // ── helpers ──────────────────────────────────────────────────────────
 
@@ -253,7 +254,7 @@ function injectMrppEditMenu( editor: any, editMenuOptions: any ): void {
 	function cloneSelected() {
 
 		const selectedObjects = editor.getSelectedObjects();
-		if ( selectedObjects.length === 0 ) return;
+		if ( selectedObjects.length === 0 || ! canDuplicateResources( editor, selectedObjects.filter( ( object: THREE.Object3D | null ) => object?.parent ) ) ) return;
 
 		const clonedObjects: any[] = [];
 
@@ -352,7 +353,8 @@ function injectMrppEditMenu( editor: any, editMenuOptions: any ): void {
 
 		if ( params.action !== 'replace-resource' ) return;
 
-		const data = params.data;
+		const data = preparePickedResource( editor, params.data );
+		if ( ! data ) return;
 
 		// Save resource locally and globally
 		resources.set( data.id.toString(), data );
@@ -784,7 +786,7 @@ function injectMrppEditMenu( editor: any, editMenuOptions: any ): void {
 
 	function pasteSelected() {
 
-		if ( copiedObjects.length === 0 ) return;
+		if ( copiedObjects.length === 0 || ! canDuplicateResources( editor, copiedObjects ) ) return;
 
 		const newObjects = [];
 

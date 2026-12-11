@@ -12,6 +12,7 @@ const mrppStrings: Record<string, Record<string, string>> = {
 		'menubar/add/meta': 'Entity',
 		'menubar/add/prefab': 'Prefab',
 		'menubar/add/metaLoadFailure': 'Entity data could not be loaded. Please select it again and retry.',
+		'menubar/add/resourceNotInitialized': 'This asset has incomplete information. Process it again in the asset library or select a different asset.',
 
 		'menubar/replace': 'Replace',
 		'menubar/replace/polygen': 'Polygen',
@@ -303,6 +304,7 @@ const mrppStrings: Record<string, Record<string, string>> = {
 		'menubar/add/meta': '实体',
 		'menubar/add/prefab': '预设',
 		'menubar/add/metaLoadFailure': '实体数据读取失败，请重新选择后重试。',
+		'menubar/add/resourceNotInitialized': '素材初始化信息不完整，请在素材库重新处理或选择其他素材。',
 
 		'menubar/replace': '替换',
 		'menubar/replace/polygen': '模型',
@@ -595,6 +597,7 @@ const mrppStrings: Record<string, Record<string, string>> = {
 		'menubar/add/meta': 'コンポーネント',
 		'menubar/add/prefab': 'プレハブ',
 		'menubar/add/metaLoadFailure': 'エンティティデータを読み込めませんでした。もう一度選択して再試行してください。',
+		'menubar/add/resourceNotInitialized': '素材の初期化情報が不足しています。素材ライブラリで再処理するか、別の素材を選択してください。',
 
 		'menubar/replace': '置換',
 		'menubar/replace/polygen': 'モデル',
@@ -874,6 +877,7 @@ const mrppStrings: Record<string, Record<string, string>> = {
 		"menubar/add/meta": "實體",
 		"menubar/add/prefab": "預製件",
 		"menubar/add/metaLoadFailure": "無法讀取實體資料，請重新選擇後再試一次。",
+		"menubar/add/resourceNotInitialized": "素材初始化資料不完整，請在素材庫重新處理或選擇其他素材。",
 
 		"menubar/replace": "取代",
 		"menubar/replace/polygen": "模型",
@@ -1154,6 +1158,7 @@ const mrppStrings: Record<string, Record<string, string>> = {
 		"menubar/add/meta": "เอนทิตี",
 		"menubar/add/prefab": "พรีแฟบ",
 		"menubar/add/metaLoadFailure": "ไม่สามารถโหลดข้อมูลเอนทิตีได้ โปรดเลือกอีกครั้งแล้วลองใหม่",
+		"menubar/add/resourceNotInitialized": "ข้อมูลการเตรียมสื่อไม่ครบ โปรดประมวลผลอีกครั้งในคลังสื่อหรือเลือกสื่ออื่น",
 
 		"menubar/replace": "แทนที่",
 		"menubar/replace/polygen": "โมเดล",

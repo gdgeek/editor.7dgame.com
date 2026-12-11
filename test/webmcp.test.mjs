@@ -17,8 +17,13 @@ import { MessageBridge } from '../plugin-dist/utils/MessageBridge.js';
 import { setupBridgeHandlers } from '../plugin-dist/utils/BridgeHandlers.js';
 import { resetEditorContext, captureEditorState, awaitEditorLoad, withPlacement } from '../plugin-dist/webmcp/EditorContext.js';
 import { MetaLoader } from '../plugin-dist/mrpp/MetaLoader.js';
+import { MetaFactory } from '../plugin-dist/mrpp/MetaFactory.js';
 import { WebMcpMetaFactory } from '../plugin-dist/webmcp/WebMcpMetaFactory.js';
 import { ensureMetaSignalRegistry } from '../plugin-dist/mrpp/MetaSignalRegistry.js';
+import { injectMrppAddMenu } from '../plugin-dist/ui/menubar/Menubar.MrppAdd.js';
+import { injectMrppEditMenu } from '../plugin-dist/ui/menubar/Menubar.MrppEdit.js';
+import { SidebarMultipleObjects } from '../plugin-dist/ui/sidebar/Sidebar.MultipleObjects.js';
+import { getResourceLayout } from '../plugin-dist/utils/WebpUtils.js';
 
 function signal() { return { active: true, dispatch() {}, add() {} }; }
 function editorFixture() {
@@ -40,6 +45,8 @@ function editorFixture() {
 function node(name) { const result = new THREE.Group(); result.name = name; result.userData.type = 'polygen'; result.components = []; result.commands = []; return result; }
 const rotate = id => ({ type: 'Rotate', parameters: { uuid: id, speed: { x: 0, y: 0, z: 0 } } });
 const deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve }; };
+const modelInfo = { size: { x: 2, y: 1, z: 1 }, center: { x: 0, y: 0, z: 0 }, faces: 12, anim: [] };
+const picture = { id: 48096, name: '導遊立繪', type: 'picture', file: { url: 'https://example.test/picture.png' } };
 
 test('batch removals use current identities and preserve exact undo/redo order', () => {
   const editor = editorFixture(), object = node('model');
@@ -144,7 +151,7 @@ test('resource load detects edits and never publishes resources on failure', asy
   WebMcpMetaFactory.prototype.building = () => loading.promise;
   try {
     const handlers = createWebMcpResourcePlacementRequestHandlers(editor);
-    const pending = handlers['webmcp-complete-resource-placement']({ operationId: 'resource', resource: { id: 2, name: 'model', type: 'polygen', file: { url: 'https://example.test/a.glb' } } });
+    const pending = handlers['webmcp-complete-resource-placement']({ operationId: 'resource', resource: { id: 2, name: 'model', type: 'polygen', info: modelInfo, file: { url: 'https://example.test/a.glb' } } });
     object.position.x = 2; loading.resolve(node('loaded'));
     const result = await pending; assert.equal(result.ok, false); assert.equal(editor.scene.children.length, 1);
     assert.deepEqual([...window.resources.keys()], ['old']); assert.deepEqual(editor.data.resources, []); assert.equal(editor.history.undos.length, 0);
@@ -157,9 +164,187 @@ test('successful resource insertion stays acknowledged when serialization later 
   WebMcpMetaFactory.prototype.building = async () => node('loaded');
   editor.metaLoader.getMeta = async () => { throw new Error('refresh failed'); };
   try {
-    const result = await createWebMcpResourcePlacementRequestHandlers(editor)['webmcp-complete-resource-placement']({ operationId: 'readback', resource: { id: 2, name: 'model', type: 'polygen', file: { url: 'https://example.test/a.glb' } } });
+    const result = await createWebMcpResourcePlacementRequestHandlers(editor)['webmcp-complete-resource-placement']({ operationId: 'readback', resource: { id: 2, name: 'model', type: 'polygen', info: JSON.stringify(modelInfo), file: { url: 'https://example.test/a.glb' } } });
     assert.equal(result.ok, true); assert.equal(result.readBackVerified, false); assert.equal(editor.scene.children.length, 1); assert.equal(window.resources.has('2'), true);
   } finally { WebMcpMetaFactory.prototype.building = oldBuild; }
+});
+
+test('an uninitialized resource is rejected before the WebMCP loader or resource registries are touched', async () => {
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), original = WebMcpMetaFactory.prototype.building;
+  let builds = 0;
+  WebMcpMetaFactory.prototype.building = async () => { builds++; return node('loaded'); };
+  const place = createWebMcpResourcePlacementRequestHandlers(editor)['webmcp-complete-resource-placement'];
+  try {
+    const invalid = [
+      picture,
+      { ...picture, info: JSON.stringify({ size: { x: 0, y: 480 } }) },
+
+      { ...picture, info: { size: { x: 2_147_483_648, y: 480 } } },
+      { ...picture, type: 'video', info: { size: { x: 640, y: 480 } } },
+      { ...picture, type: 'audio', info: '{bad json' },
+      { ...picture, type: 'voxel', info: { size: { x: 2, y: 1, z: 1 } } },
+      { ...picture, type: 'polygen', info: { ...modelInfo, size: { x: 1, y: 1, z: 1 }, faces: 0 } }
+    ];
+    for (const [index, resource] of invalid.entries()) {
+      const result = await place({ operationId: `invalid-${index}`, resource });
+      assert.equal(result.ok, false, JSON.stringify(result));
+      assert.match(result.error, /導遊立繪.*初始化/);
+    }
+    assert.equal(builds, 0);
+    assert.equal(editor.scene.children.length, 0);
+    assert.deepEqual(editor.data.resources, []);
+    assert.equal(window.resources.size, 0);
+  } finally { WebMcpMetaFactory.prototype.building = original; }
+});
+
+test('the picker skips uninitialized resources and adds ready resources from the same selection', async () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = { createElement: () => ({ style: {}, addEventListener() {} }) };
+  globalThis.window = { setTimeout() {} };
+  const notifications = [], callbacks = [], editor = editorFixture();
+  editor.type = 'meta';
+  editor.showNotification = (...args) => notifications.push(args);
+  editor.signals.messageReceive.add = callback => callbacks.push(callback);
+  const original = MetaFactory.prototype.building;
+  MetaFactory.prototype.building = async () => node('ready');
+  try {
+    const ready = { ...picture, id: 48097, info: { size: { x: 640, y: 480 } } };
+    injectMrppAddMenu(editor, { add() {} });
+    await callbacks[0]({ action: 'load-resources', data: { resources: [picture, ready] } });
+    assert.equal(editor.scene.children.length, 1);
+    assert.deepEqual(editor.data.resources.map(item => item.id), [ready.id]);
+    assert.deepEqual([...window.resources.keys()], [String(ready.id)]);
+    assert.deepEqual(notifications, [['導遊立繪 · menubar/add/resourceNotInitialized', true]]);
+  } finally { MetaFactory.prototype.building = original; globalThis.document = previousDocument; }
+});
+
+test('the replacement picker keeps the selected node when the new picture is uninitialized', async () => {
+  const previousDocument = globalThis.document;
+  const element = () => ({ style: {}, addEventListener() {}, appendChild() {} });
+  globalThis.document = { createElement: element, body: element(), addEventListener() {} };
+  globalThis.window = { resources: new Map() };
+  const notifications = [], callbacks = [], editor = editorFixture();
+  editor.type = 'meta';
+  editor.showNotification = (...args) => notifications.push(args);
+  editor.signals.messageReceive.add = callback => callbacks.push(callback);
+  const selected = node('original');
+  editor.scene.add(selected);
+  editor.select(selected);
+  try {
+    injectMrppEditMenu(editor, { add() {} });
+    await callbacks[0]({ action: 'replace-resource', data: picture });
+    assert.equal(editor.selected, selected);
+    assert.equal(editor.scene.children.length, 1);
+    assert.equal(editor.scene.children[0], selected);
+    assert.deepEqual(editor.data.resources, []);
+    assert.equal(window.resources.size, 0);
+    assert.equal(editor.history.undos.length, 0);
+    assert.deepEqual(notifications, [['導遊立繪 · menubar/add/resourceNotInitialized', true]]);
+  } finally { globalThis.document = previousDocument; }
+});
+
+test('editor cloning and clipboard paste reject an existing uninitialized resource reference', () => {
+  const previousDocument = globalThis.document;
+  const element = () => ({ style: {}, addEventListener() {}, appendChild() {} });
+  const keyboard = [];
+  globalThis.document = { createElement: element, body: element(), addEventListener: (event, fn) => { if (event === 'keydown') keyboard.push(fn); } };
+  globalThis.window = { resources: new Map() };
+  const notifications = [], editor = editorFixture();
+  editor.type = 'meta';
+  editor.showNotification = (...args) => notifications.push(args);
+  editor.getSelectedObjects = () => [editor.selected];
+  editor.clearSelection = () => editor.deselect();
+  editor.data.resources = [picture];
+  const selected = node('existing');
+  selected.userData = { type: 'Picture', resource: picture.id };
+  editor.scene.add(selected);
+  editor.select(selected);
+  try {
+    injectMrppEditMenu(editor, { add() {} });
+    for (const key of ['d', 'c', 'v']) {
+      for (const listener of keyboard) listener({ key, ctrlKey: true, preventDefault() {}, stopPropagation() {} });
+    }
+    assert.deepEqual(editor.scene.children, [selected]);
+    assert.equal(editor.history.undos.length, 0);
+    assert.deepEqual(notifications, Array(2).fill(['導遊立繪 · menubar/add/resourceNotInitialized', true]));
+  } finally { globalThis.document = previousDocument; }
+});
+
+test('cloning a scene module checks its addon references that have no preview object', () => {
+  const previousDocument = globalThis.document;
+  const element = () => ({ style: {}, addEventListener() {}, appendChild() {} });
+  const keyboard = [];
+  globalThis.document = { createElement: element, body: element(), addEventListener: (event, fn) => { if (event === 'keydown') keyboard.push(fn); } };
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), notifications = [];
+  editor.type = 'verse';
+  editor.showNotification = (...args) => notifications.push(args);
+  editor.getSelectedObjects = () => [editor.selected];
+  const addon = { type: 'ImageTarget', parameters: { picture: picture.id } };
+  editor.data.resources = [picture];
+  editor.data.metas = [{ id: 11, data: { children: { addons: [addon] } } }];
+  const selected = node('existing module');
+  selected.type = 'Module';
+  selected.userData = { meta_id: 11 };
+  editor.scene.add(selected);
+  editor.select(selected);
+  try {
+    injectMrppEditMenu(editor, { add() {} });
+    for (const listener of keyboard) listener({ key: 'd', ctrlKey: true, preventDefault() {}, stopPropagation() {} });
+    assert.equal(editor.scene.children.length, 1);
+    assert.equal(editor.scene.children[0], selected);
+    assert.deepEqual(notifications, [['導遊立繪 · menubar/add/resourceNotInitialized', true]]);
+  } finally { globalThis.document = previousDocument; }
+});
+
+test('sidebar batch duplication is blocked before inserting any selected objects', () => {
+  const previousDocument = globalThis.document;
+  const buttons = [];
+  const createElement = tag => {
+    const element = { style: {}, classList: { add() {} }, addEventListener(event, fn) { this[event] = fn; }, appendChild() {}, insertBefore() {}, setAttribute() {}, querySelector: () => null };
+    if (tag === 'button') buttons.push(element);
+    return element;
+  };
+  globalThis.document = { createElement, addEventListener() {} };
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), notifications = [];
+  const ordinary = node('ordinary'), invalid = node('invalid');
+  invalid.userData = { type: 'Picture', resource: picture.id };
+  editor.showNotification = (...args) => notifications.push(args);
+  editor.getSelectedObjects = () => [ordinary, invalid];
+  editor.clearSelection = () => editor.deselect();
+  editor.data.resources = [picture];
+  editor.scene.add(ordinary, invalid);
+  try {
+    SidebarMultipleObjects(editor);
+    const button = buttons.find(item => item.textContent === 'sidebar/multi_objects/clone_all');
+    assert.ok(button);
+    button.click();
+    assert.equal(editor.scene.children.length, 2);
+    assert.equal(editor.history.undos.length, 0);
+    assert.deepEqual(notifications, [['導遊立繪 · menubar/add/resourceNotInitialized', true]]);
+    editor.data.resources = [{ ...picture, info: { size: { x: 640, y: 480 } } }];
+    button.click();
+    assert.equal(editor.scene.children.length, 4);
+    assert.equal(editor.history.undos.length, 2);
+  } finally { globalThis.document = previousDocument; }
+});
+
+test('WebMCP clone rechecks the resource when completing an earlier preview', async () => {
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), object = node('existing');
+  object.userData = { type: 'Picture', resource: picture.id };
+  editor.scene.add(object);
+  editor.data.resources = [{ ...picture, info: { size: { x: 640, y: 480 } } }];
+  const handlers = createWebMcpNodeCloneRequestHandlers(editor);
+  const staged = handlers['webmcp-stage-node-clone']({ nodeId: object.uuid, name: 'copy' });
+  assert.equal(staged.ok, true, JSON.stringify(staged));
+  editor.data.resources = [picture];
+  const result = await handlers['webmcp-complete-node-clone']({ nodeId: object.uuid, expected: staged, proposedName: staged.proposedName });
+  assert.equal(result.code, 'RESOURCE_NOT_INITIALIZED', JSON.stringify(result));
+  assert.deepEqual(editor.scene.children, [object]);
+  assert.equal(editor.history.undos.length, 0);
 });
 
 test('missing resource loading fails explicitly instead of inserting placeholder', async () => {
@@ -167,7 +352,50 @@ test('missing resource loading fails explicitly instead of inserting placeholder
   await assert.rejects(factory.getEmpty({ type: 'polygen', parameters: { name: 'missing' } }, new Map()), /占位/);
 });
 
+test('historical picture and video layout tolerates JSON null so the node can be repaired', () => {
+  const resource = { ...picture, info: 'null' };
+  const layout = getResourceLayout({ parameters: { resource: picture.id, width: 0.75 } }, new Map([[String(picture.id), resource]]));
+  assert.deepEqual(layout, { resource, width: 0.75, height: 0.75 });
+});
+
 const transform = { position: { x: 0, y: 0, z: 0 }, rotate: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } };
+test('scene placement rejects an entity that refers to a hidden uninitialized picture', async () => {
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), verse = { children: { modules: [] } };
+  editor.verseLoader = { getVerse: async () => verse, getLoadingStatus: () => false };
+  const originalBuild = WebMcpMetaFactory.prototype.building, originalGizmo = WebMcpMetaFactory.prototype.addGizmo;
+  WebMcpMetaFactory.prototype.building = async () => node('loaded');
+  WebMcpMetaFactory.prototype.addGizmo = async () => {};
+  try {
+    const child = { type: 'Picture', parameters: { resource: picture.id, active: false } };
+    const entity = { id: 11, events: { inputs: [], outputs: [] }, data: { children: { entities: [child] } }, resources: [picture] };
+    await assert.rejects(completeVerseSceneEntityPlacement(editor, { expectedSceneVersion: createVerseSceneVersion(verse), entity, title: 'placed', transform }), /導遊立繪.*初始化/);
+    assert.equal(editor.scene.children.length, 0);
+    assert.equal(window.resources.size, 0);
+  } finally { WebMcpMetaFactory.prototype.building = originalBuild; WebMcpMetaFactory.prototype.addGizmo = originalGizmo; }
+});
+
+test('scene placement rejects missing and uninitialized references in legacy entity fields and addons', async () => {
+  globalThis.window = { resources: new Map() };
+  const editor = editorFixture(), verse = { children: { modules: [] } };
+  editor.verseLoader = { getVerse: async () => verse, getLoadingStatus: () => false };
+  const originalBuild = WebMcpMetaFactory.prototype.building, originalGizmo = WebMcpMetaFactory.prototype.addGizmo;
+  WebMcpMetaFactory.prototype.building = async () => node('loaded');
+  WebMcpMetaFactory.prototype.addGizmo = async () => {};
+  try {
+    const cases = [
+      { group: 'addons', child: { type: 'ImageTarget', parameters: { picture: picture.id, active: false } }, expected: /導遊立繪.*初始化/ },
+      { group: 'entities', child: { type: 'Picture', parameters: { picture: picture.id, active: false } }, expected: /導遊立繪.*初始化/ },
+      { group: 'entities', child: { type: 'Sound', parameters: { sound: 48097, active: false } }, expected: /48097.*初始化/ }
+    ];
+    for (const [index, { group, child, expected }] of cases.entries()) {
+      const entity = { id: 11, events: { inputs: [], outputs: [] }, data: { children: { entities: [], [group]: [child] } }, resources: [picture] };
+      await assert.rejects(completeVerseSceneEntityPlacement(editor, { operationId: `missing-${index}`, expectedSceneVersion: createVerseSceneVersion(verse), entity, title: 'placed', transform }), expected);
+    }
+    assert.equal(editor.scene.children.length, 0);
+    assert.equal(window.resources.size, 0);
+  } finally { WebMcpMetaFactory.prototype.building = originalBuild; WebMcpMetaFactory.prototype.addGizmo = originalGizmo; }
+});
 test('scene placement commits normalized signals only after successful insertion', async () => {
   globalThis.window = { resources: new Map() };
   const editor = editorFixture(), verse = { children: { modules: [] } };

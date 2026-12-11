@@ -29,7 +29,7 @@ function editorFixture() {
   return editor;
 }
 const empty = (clientKey, options = {}) => ({ clientKey, kind: 'empty', ...options });
-const resource = (clientKey, options = {}) => ({ clientKey, kind: 'resource', resource: { id: 7, type: 'polygen', name: 'Eye', file: { url: 'https://example.test/eye.glb' } }, ...options });
+const resource = (clientKey, options = {}) => ({ clientKey, kind: 'resource', resource: { id: 7, type: 'polygen', name: 'Eye', info: { size: { x: 2, y: 1, z: 1 }, center: { x: 0, y: 0, z: 0 }, faces: 12, anim: [] }, file: { url: 'https://example.test/eye.glb' } }, ...options });
 const deferred = () => { let resolve; const promise = new Promise(r => resolve = r); return { promise, resolve }; };
 async function request(handlers, items, operationId = 'batch') {
   const staged = await handlers[PREVIEW]({ items });
@@ -112,6 +112,17 @@ test('same resource can instantiate twice with distinct UUIDs and one registered
     assert.equal(result.ok, true, JSON.stringify(result)); assert.notEqual(result.items[0].nodeId, result.items[1].nodeId);
     assert.equal(editor.data.resources.length, 1); assert.equal(window.resources.size, 1); assert.equal(result.items[1].resourceId, 7);
   } finally { WebMcpMetaFactory.prototype.building = original; }
+});
+
+test('batch preview rejects uninitialized resources before adding nodes', async () => {
+  const editor = editorFixture(), handlers = createWebMcpNodeCreationRequestHandlers(editor);
+  const item = resource('uninitialized');
+  item.resource.info = null;
+  const result = await handlers[PREVIEW]({ items: [empty('valid'), item] });
+  assert.equal(result.ok, false, JSON.stringify(result));
+  assert.match(result.error, /Eye.*初始化/);
+  assert.equal(editor.scene.children.length, 0);
+  assert.equal(window.resources.size, 0);
 });
 
 test('version conflict and edits during preload leave no batch nodes or resource registrations', async () => {

@@ -5,6 +5,7 @@ import { UIPanel, UIRow, UIHorizontalRule } from '../../../three.js/editor/js/li
 import { AddObjectCommand } from '../../../three.js/editor/js/commands/AddObjectCommand.js';
 import { MetaFactory } from '../../mrpp/MetaFactory.js';
 import { Builder } from '../../mrpp/Builder.js';
+import { preparePickedResource } from '../../mrpp/ResourceInitialization.js';
 import type { MrppEditor } from '../../types/mrpp.js';
 
 function disableElement(element: HTMLElement): void {
@@ -32,8 +33,10 @@ function MenubarGoto( editor: MrppEditor ): InstanceType<typeof UIPanel> {
 	editor.signals.messageReceive.add( async function ( params: any ) {
 
 		if ( params.action === 'resource' ) {
-			resources.set( params.data.id.toString(), params.data );
-			const data = builder.resource( params.data );
+			const resource = preparePickedResource( editor, params.data );
+			if ( ! resource ) return;
+			resources.set( resource.id.toString(), resource );
+			const data = builder.resource( resource );
 			if ( data != null ) {
 
 				const node = await factory.building( data, resources );
