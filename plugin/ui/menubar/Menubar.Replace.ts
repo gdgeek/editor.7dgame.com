@@ -6,6 +6,7 @@ import { AddObjectCommand } from '../../../three.js/editor/js/commands/AddObject
 import { RemoveObjectCommand } from '../../../three.js/editor/js/commands/RemoveObjectCommand.js';
 import { MetaFactory } from '../../mrpp/MetaFactory.js';
 import { Builder } from '../../mrpp/Builder.js';
+import { preparePickedResource } from '../../mrpp/ResourceInitialization.js';
 
 
 function MenubarReplace( editor: any ): InstanceType<typeof UIPanel> {
@@ -109,7 +110,8 @@ function MenubarReplace( editor: any ): InstanceType<typeof UIPanel> {
 
 			if ( params.action === 'replace-resource' ) {
 
-				const data = params.data;
+				const data = preparePickedResource( editor, params.data );
+				if ( ! data ) return;
 
 				// 将资源同时保存到本地和全局资源集合
 				resources.set( data.id.toString(), data );
